@@ -9,7 +9,7 @@
 
   /* ---------- Normalisation & phonétique ---------- */
   function strip(s) {
-    return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    return (s || '').replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '')
       .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   }
   function phon(w) {
@@ -95,12 +95,23 @@
     dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16,
     vingt: 20, vingts: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
 
+  // mots que la reconnaissance écrit à la place des nombres dits seuls
+  var HOMO = { dis: 'dix', dit: 'dix', dits: 'dix', die: 'dix', disse: 'dix', dise: 'dix',
+    oeuf: 'neuf', neuve: 'neuf', neufs: 'neuf', nef: 'neuf', noeuf: 'neuf', neu: 'neuf',
+    cette: 'sept', set: 'sept', sete: 'sept', septs: 'sept',
+    si: 'six', scie: 'six', cis: 'six', sis: 'six', ci: 'six', sixe: 'six',
+    saint: 'cinq', sein: 'cinq', sain: 'cinq', seins: 'cinq', cinque: 'cinq', sinq: 'cinq', sink: 'cinq',
+    de: 'deux', deu: 'deux', eux: 'deux', douce: 'douze', douse: 'douze', troie: 'trois', troy: 'trois',
+    vin: 'vingt', vain: 'vingt', vint: 'vingt', vins: 'vingt', hein: 'un', huite: 'huit', wit: 'huit',
+    onz: 'onze', kinz: 'quinze', kinze: 'quinze', seise: 'seize', trese: 'treize', katre: 'quatre', quatres: 'quatre' };
+
   // Transforme un texte en groupes : [{v:12, d:'12'}, {v:25, d:'25'}] ou null si ce n'est pas un nombre
   function numberGroups(text) {
     var t = strip(text.replace(/(\d)[.,](\d)/g, '$1 virgule $2'))
       .replace(/\bet demie?\b/g, ' virgule 5').replace(/\bet quart\b/g, ' virgule 25')
       .replace(/\btrois quarts?\b/g, ' virgule 75').replace(/\bpoints?\b/g, ' ')
       .replace(/\b(sur vingt|sur 20)\b/g, ' ').replace(/\bheures?\b/g, ' ').replace(/\b(\d+)h(\d+)\b/g, '$1 $2')
+      .replace(/^(?:(?:la )?note|c est|il a|elle a|ca fait)\s+/, '')
       .replace(/\bvirgule\b/g, ' , ').trim();
     if (!t) return null;
     var toks = t.split(/\s+/), groups = [], cur = null, comma = false;
@@ -109,7 +120,8 @@
       var w = toks[i];
       if (w === ',') { push(); comma = true; continue; }
       if (w === 'et') continue;
-      if (w === 'o' || w === 'zero') w = 'zero';
+      if (w === 'o' || w === 'zero' || w === 'zeros') w = 'zero';
+      if (HOMO[w]) w = HOMO[w];
       if (/^\d+$/.test(w)) { push(); groups.push({ v: +w, d: w, digits: true }); continue; }
       if (!(w in W)) return null;
       var v = W[w];
@@ -245,6 +257,10 @@
     var nameAlts = combo ? [combo.name] : alternatives;
     var res = findStudents(nameAlts);
     var best = res[0];
+    if (current && !combo && s.replace(/ /g, '').length <= 5 && (!best || best.score < 0.85)) {
+      beep(220);
+      return status('Note non comprise : « ' + text + ' ». Répétez la note (ex. « dix sur vingt »).', 'err');
+    }
     if (!best || best.score < 0.6) {
       beep(220); showCandidates([]);
       return status('Nom non reconnu : « ' + text + ' »', 'err');
@@ -338,7 +354,7 @@
     var st = document.createElement('style'); st.id = 'sv-style'; st.textContent = css; document.head.appendChild(st);
     panel = document.createElement('div'); panel.id = 'sv-panel';
     panel.innerHTML = '<div id="sv-top"><button id="sv-mic" title="Micro">🎤</button>' +
-      '<div id="sv-info"><div id="sv-stu">Saisie vocale prête</div><div id="sv-heard">Touchez le micro, puis dites : nom… note</div></div>' +
+      '<div id="sv-info"><div id="sv-stu">Saisie vocale prête (v2)</div><div id="sv-heard">Touchez le micro, puis dites : nom… note</div></div>' +
       '<div id="sv-note"></div></div><div id="sv-status"></div><div id="sv-cands"></div>' +
       '<div id="sv-bar"><button id="sv-undo">↶ Annuler</button><button id="sv-snd">🔊 Son</button><button id="sv-help">? Aide</button><button id="sv-close">✕ Fermer</button></div>';
     document.body.appendChild(panel);
